@@ -43,20 +43,6 @@ export const PRINTERS: Printer[] = [
     tiers: DEFAULT_TIERS,
     colorAvailable: false,
   },
-  {
-    id: "printer-demo-centro",
-    slug: "franca-centro-381319d5dd979b38e301aacad3a526166581302f3c9162fe",
-    code: "739201",
-    name: "Franca Centro — Demo",
-    location: "Papelaria parceira (demonstração)",
-    address: "Rua do Comércio, 100 - Centro, Franca/SP",
-    status: "online",
-    paperCurrent: 180,
-    paperCapacity: 250,
-    paperAlertAt: 50,
-    tiers: DEFAULT_TIERS,
-    colorAvailable: false,
-  },
 ];
 
 export function getPrinterBySlug(slug: string | null): Printer | undefined {
