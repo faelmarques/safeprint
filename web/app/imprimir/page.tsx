@@ -284,7 +284,8 @@ export default function Home() {
     if (!files.length) { setErr("Envie ao menos 1 arquivo"); return; }
     for (const p of perFile) if (!p.pages.length) { setErr("Selecione ao menos 1 página (ex: todas ou 1-3,5)"); return; }
     const phoneDigits = phone.replace(/\D/g, "");
-    if (phoneDigits.length < 10 || phoneDigits.length > 11) { setErr("Informe seu WhatsApp com DDD, por exemplo (16) 99999-9999."); return; }
+    if (!phoneDigits) { setErr("Falta o seu WhatsApp — é por ele que avisamos quando a impressão sair ou se algo der errado."); return; }
+    if (phoneDigits.length < 10 || phoneDigits.length > 11) { setErr("WhatsApp incompleto. Use DDD + número, ex: (16) 99999-9999."); return; }
     setLoading(true); setErr("");
     try {
       const ids: string[] = [];
@@ -395,6 +396,11 @@ export default function Home() {
   }
 
   async function startPix() {
+    const emailTyped = payerEmail.trim();
+    if (emailTyped && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailTyped)) {
+      setErr("O e-mail parece incompleto. Confira (ex: voce@gmail.com) ou deixe em branco para seguir sem comprovante.");
+      return;
+    }
     setLoading(true); setErr(""); setPixQr(""); setPixCopy(""); setPixId("");
     try {
       const r = await fetch("/api/payments/pix", {
@@ -797,6 +803,7 @@ export default function Home() {
                 <div>
                   <label htmlFor="payer-email" className="label">E-mail para o comprovante do Pix <span className="font-normal text-ink-400">(opcional)</span></label>
                   <input id="payer-email" value={payerEmail} onChange={(e) => setPayerEmail(e.target.value)} inputMode="email" autoComplete="email" placeholder="voce@exemplo.com" className="input mt-1.5" />
+                  <p className="hint mt-1">Sem e-mail o pedido segue normal — você só não recebe o comprovante por e-mail.</p>
                 </div>
                 <button disabled={loading} onClick={startPix} className="btn-brand">{loading ? "Gerando Pix…" : "Gerar Pix"}</button>
                 <p className="hint text-center">Pagamento via Mercado Pago. A impressão é liberada sozinha após a confirmação.</p>

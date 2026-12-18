@@ -26,12 +26,19 @@ export async function POST(req: Request) {
   const base = process.env.NEXT_PUBLIC_BASE_URL ?? "";
   const notificationUrl = base ? `${base}/api/webhooks/mercadopago` : undefined;
 
+  // O Mercado Pago exige payer.email valido. O cliente pode nao informar (campo opcional),
+  // entao caimos num e-mail valido e unico derivado do WhatsApp dele.
+  const emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  const phoneDigits = (jobs[0]?.customerPhone ?? "").replace(/\D/g, "");
+  const typed = typeof payerEmail === "string" ? payerEmail.trim() : "";
+  const emailToUse = emailRe.test(typed) ? typed : `${phoneDigits || "cliente"}@wa.safeprint.enviofacil.pro`;
+
   try {
     const mp = await createPixPayment({
       amountReais: totalCents / 100,
       description: `SafePrint ${jobs.length} pedido(s) ${jobs[0]?.sheets ?? 0} fls`,
       externalReference: `${ref}|${jobs.map((j) => j.id).join(",")}`,
-      payerEmail,
+      payerEmail: emailToUse,
       notificationUrl,
     });
     for (const j of jobs) {

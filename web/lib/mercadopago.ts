@@ -36,11 +36,14 @@ export async function createPixPayment(opts: {
       payment_method_id: "pix",
       external_reference: opts.externalReference,
       notification_url: opts.notificationUrl,
-      payer: { email: opts.payerEmail ?? "cliente@safeprint.local" },
+      payer: { email: opts.payerEmail ?? "no-reply@safeprint.enviofacil.pro" },
     }),
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data?.message ?? "Erro ao gerar Pix no Mercado Pago");
+  if (!res.ok) {
+    const cause = Array.isArray(data?.cause) ? data.cause[0]?.description : undefined;
+    throw new Error(cause ?? data?.message ?? "Não consegui gerar o Pix agora. Tente de novo em instantes.");
+  }
   const tx = data?.point_of_interaction?.transaction_data ?? {};
   return {
     id: Number(data.id),
