@@ -380,8 +380,8 @@ export default function Admin() {
                 ["Reembolsos abertos", kpis ? String(kpis.refundsOpen) : "…", kpis?.refundsOpen ? "text-amber-600" : "text-ink-900"],
               ].map(([l, v, c]) => (
                 <div key={l as string} className="card p-4">
-                  <p className="text-[11px] font-medium text-ink-400">{l}</p>
-                  <p className={`font-display font-semibold text-2xl tracking-tight ${c}`}>{v}</p>
+                  <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-ink-400">{l}</p>
+                  <p className={`font-display font-semibold text-[28px] leading-none tracking-tight tabular-nums mt-2 ${c}`}>{v}</p>
                 </div>
               ))}
             </div>
@@ -395,8 +395,8 @@ export default function Admin() {
                 {(data?.days ?? []).map((d: any) => (
                   <div key={d.date} className="flex-1 flex flex-col items-center gap-1.5 h-full justify-end">
                     <span className="text-[10px] font-semibold text-ink-500">{d.revenue ? brl(d.revenue).replace(",00", "") : ""}</span>
-                    <div className="w-full rounded-xl bg-gradient-to-t from-brand-600 to-brand-300 min-h-[6px] transition-all"
-                      style={{ height: `${Math.max(4, (d.revenue / maxDay) * 100)}%`, opacity: d.revenue ? 1 : 0.25 }} />
+                    <div className="w-full rounded-md bg-brand-500 min-h-[6px] transition-all"
+                      style={{ height: `${Math.max(4, (d.revenue / maxDay) * 100)}%`, opacity: d.revenue ? 1 : 0.2 }} />
                     <span className="text-[10px] font-medium text-ink-400">{d.label}</span>
                   </div>
                 ))}
@@ -652,7 +652,7 @@ export default function Admin() {
                 <label className="flex items-center gap-1 text-xs font-medium text-ink-500" title="Vale 1x no total (queima após o primeiro pedido)">
                   <input type="checkbox" checked={!!c.singleUse} onChange={(e) => setCoupons(coupons.map((x, j) => j === i ? { ...x, singleUse: e.target.checked } : x))} className="size-4 accent-ink-900" /> 1x
                 </label>
-                  <button onClick={() => setCoupons(coupons.filter((_, j) => j !== i))} className="text-xs font-medium text-red-400 px-2"></button>
+                  <button onClick={() => setCoupons(coupons.filter((_, j) => j !== i))} aria-label={`Remover cupom ${c.code || i + 1}`} title="Remover cupom" className="text-sm font-medium text-red-500 hover:text-red-600 px-2 shrink-0">remover</button>
                 </div>
               ))}
               <div className="flex gap-2">

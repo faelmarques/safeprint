@@ -37,6 +37,10 @@ export async function POST(req: Request) {
           j.status = "queued";
           j.mpStatus = "approved";
           await store.jobs.save(j);
+          if (j.couponCode) {
+            const cc = (await store.config.get()).coupons?.find((x) => x.code.toUpperCase() === j.couponCode!.toUpperCase());
+            if (cc?.singleUse) await store.couponsUsed.burn(cc.code.toUpperCase());
+          }
         }
       }
     }

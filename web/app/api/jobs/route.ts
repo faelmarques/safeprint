@@ -102,11 +102,17 @@ export async function POST(req: Request) {
     fileDataUrl: fileKey ? undefined : encDataUrl(fileDataUrl),
   };
   await store.jobs.save(job);
-  if (appliedCoupon) {
-    const c = (await store.config.get()).coupons?.find((x) => x.code.toUpperCase() === appliedCoupon);
-    if (c?.singleUse) await store.couponsUsed.burn(appliedCoupon);
-  }
+  // Cupom de uso único é queimado só na confirmação do pagamento (PUT/webhook),
+  // para não ser consumido por pedido não pago nem quebrar pedido de vários arquivos.
   return NextResponse.json({ job });
+}
+
+// Queima um cupom de uso único. Idempotente: chamar para vários jobs do mesmo
+// pedido só marca uma vez. Chamado quando o pagamento confirma.
+async function burnSingleUse(couponCode?: string | null) {
+  if (!couponCode) return;
+  const c = (await store.config.get()).coupons?.find((x) => x.code.toUpperCase() === couponCode.toUpperCase());
+  if (c?.singleUse) await store.couponsUsed.burn(c.code.toUpperCase());
 }
 
 // Confirmação de pagamento: em produção SÓ via Pix (webhook/polling),
@@ -126,5 +132,6 @@ export async function PUT(req: Request) {
   }
   job.status = "queued";
   await store.jobs.save(job);
+  await burnSingleUse(job.couponCode);
   return NextResponse.json({ job });
 }
