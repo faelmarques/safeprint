@@ -98,14 +98,18 @@ export default function Home() {
       setPrinters(d.printers ?? []);
       setPromo(d.promo ?? null);
       setCoupons(d.coupons ?? []);
+      const list: Printer[] = d.printers ?? [];
       const q = new URLSearchParams(window.location.search).get("p");
+      const offlineCopy = (p: Printer) => p.status === "maintenance" ? "Máquina em pausa (sem papel ou manutenção). Avise o operador ou volte em instantes." : "Máquina offline no momento. Volte em instantes.";
+      const select = (p: Printer) => { setSlug(p.slug); if (p.status === "online") setStep(2); else setOfflineMsg(offlineCopy(p)); };
       if (q) {
-        const found = (d.printers ?? []).find((p: Printer) => p.slug === q || p.id === q);
-        if (found) {
-          setSlug(found.slug);
-          if (found.status === "online") setStep(2);
-          else setOfflineMsg(found.status === "maintenance" ? "Máquina em pausa (sem papel ou manutenção). Avise o operador ou volte em instantes." : "Máquina offline no momento. Volte em instantes.");
-        }
+        const found = list.find((p) => p.slug === q || p.id === q);
+        if (found) select(found);
+      } else {
+        // Sem QR: se há uma única caixa online, entra direto nela (sem pedir código).
+        const onlineOnes = list.filter((p) => p.status === "online");
+        const def = onlineOnes.length === 1 ? onlineOnes[0] : (list.length === 1 ? list[0] : null);
+        if (def) select(def);
       }
     }).catch(() => {});
   }, []);
