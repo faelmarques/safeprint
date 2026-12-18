@@ -29,7 +29,7 @@ model Job {
   claimToken     String?
   customerPhone  String?
   fileDataUrl    String?
-  mpPaymentId    Int?
+  mpPaymentId    String?
   mpStatus       String?
   mpQrBase64     String?
   mpCopyPaste    String?

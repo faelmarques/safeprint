@@ -29,7 +29,7 @@ export interface PrintJob {
   claimToken?: string;
   customerPhone?: string; // WhatsApp (só dígitos, com DDD). Nunca exposto na API pública.
   fileDataUrl?: string; // Produção: URL S3 privada com expiração.
-  mpPaymentId?: number;
+  mpPaymentId?: string;
   mpStatus?: string;
   mpQrBase64?: string;
   mpCopyPaste?: string;

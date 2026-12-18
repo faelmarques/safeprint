@@ -35,7 +35,7 @@ export async function POST(req: Request) {
       notificationUrl,
     });
     for (const j of jobs) {
-      j.mpPaymentId = mp.id;
+      j.mpPaymentId = String(mp.id);
       j.mpStatus = mp.status;
       j.mpQrBase64 = mp.qrBase64;
       j.mpCopyPaste = mp.qrCode;
