@@ -19,7 +19,7 @@ const STATUS_LABEL: Record<string, [string, string]> = {
   expired: ["expirado", "bg-ink-50 text-ink-400 border-ink-200"],
 };
 
-type Tab = "dash" | "pedidos" | "locais" | "precos" | "financeiro" | "reembolsos" | "site" | "seg";
+type Tab = "dash" | "pedidos" | "locais" | "precos" | "financeiro" | "reembolsos" | "site" | "whatsapp" | "seg";
 
 const TABS: [Tab, string, string][] = [
   ["dash", "", "Visão geral"],
@@ -29,6 +29,7 @@ const TABS: [Tab, string, string][] = [
   ["financeiro", "", "Financeiro"],
   ["reembolsos", "", "Reembolsos"],
   ["site", "", "Site"],
+  ["whatsapp", "", "WhatsApp"],
   ["seg", "", "Segurança"],
 ];
 
@@ -79,6 +80,10 @@ export default function Admin() {
   // segurança
   const [sec, setSec] = useState<any>(null);
   const [secMsg, setSecMsg] = useState("");
+  const [wa, setWa] = useState<any>(null);
+  const [waMsg, setWaMsg] = useState("");
+  const [waNum, setWaNum] = useState("");
+  const [waText, setWaText] = useState("");
   const [pwCur, setPwCur] = useState("");
   const [pwNext, setPwNext] = useState("");
   const [mfaSecret, setMfaSecret] = useState("");
@@ -131,6 +136,13 @@ export default function Admin() {
 
   useEffect(() => { if (authed && key) load(key); }, [authed, key, load]);
   useEffect(() => { if (authed && key && tab === "seg") loadSec(); }, [tab, authed, key]);
+  useEffect(() => {
+    if (!(authed && key && tab === "whatsapp")) return;
+    loadWa();
+    const t = setInterval(loadWa, 6000); // atualiza status e QR (pega quando conecta)
+    return () => clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab, authed, key]);
 
   async function login() {
     setLoginErr("");
@@ -294,6 +306,27 @@ export default function Admin() {
     setSecMsg("" + okMsg);
     loadSec();
     return d;
+  }
+
+  async function loadWa() {
+    try {
+      const r = await fetch("/api/admin/whatsapp", { headers: { "x-admin-key": key } });
+      const d = await r.json();
+      if (!r.ok) { setWaMsg(d.error ?? "Erro"); return; }
+      setWaMsg(""); setWa(d);
+    } catch { setWaMsg("Não consegui falar com o servidor."); }
+  }
+
+  async function waSend() {
+    setWaMsg("");
+    const r = await fetch("/api/admin/whatsapp", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-admin-key": key },
+      body: JSON.stringify({ action: "send", number: waNum, text: waText }),
+    });
+    const d = await r.json();
+    if (!r.ok) { setWaMsg(d.error ?? "Falha ao enviar"); return; }
+    setWaMsg("Mensagem enviada ✓"); setWaText("");
   }
 
   const orders = useMemo(() => {
@@ -784,6 +817,73 @@ export default function Admin() {
         )}
 
         {/* ============ SEGURANÇA ============ */}
+        {tab === "whatsapp" && (
+          <div className="space-y-4">
+            <div className="card p-5 md:p-6 space-y-4">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="font-semibold text-lg tracking-tight">WhatsApp</p>
+                  <p className="text-xs text-ink-400 font-medium mt-0.5">Número que envia avisos de pedido e mensagens aos clientes.</p>
+                </div>
+                <button onClick={loadWa} className="text-xs font-medium border border-ink-200 bg-surface rounded-xl px-3 py-2 shrink-0">Atualizar</button>
+              </div>
+              {waMsg && <p className="text-sm font-medium">{waMsg}</p>}
+
+              {!wa ? (
+                <button onClick={loadWa} className="text-xs font-medium border border-ink-200 bg-surface rounded-xl px-3 py-2">Carregar</button>
+              ) : !wa.enabled ? (
+                <div className="rounded-lg bg-amber-50 border border-amber-200 p-4 text-sm text-amber-800 dark:bg-amber-950/30 dark:text-amber-300 dark:border-amber-900 space-y-1">
+                  <p className="font-semibold">Integração não configurada.</p>
+                  <p>Suba a Evolution API (<code className="font-mono">infra/docker-compose.yml</code>) e defina no <code className="font-mono">.env</code>: <code className="font-mono">EVOLUTION_URL</code>, <code className="font-mono">EVOLUTION_API_KEY</code> e <code className="font-mono">EVOLUTION_INSTANCE</code>.</p>
+                </div>
+              ) : (
+                <>
+                  {(() => {
+                    const st = wa.state;
+                    const map: Record<string, [string, string]> = {
+                      open: ["Conectado", "bg-emerald-50 text-emerald-700 border-emerald-200"],
+                      connecting: ["Conectando…", "bg-amber-50 text-amber-700 border-amber-200"],
+                      close: ["Desconectado", "bg-red-50 text-red-600 border-red-200"],
+                    };
+                    const [lbl, cls] = map[st] ?? ["Indisponível", "bg-ink-50 text-ink-500 border-ink-200"];
+                    return (
+                      <div className="flex items-center gap-2">
+                        <span className={`chip border ${cls}`}><span className="size-1.5 rounded-full bg-current opacity-70" />{lbl}</span>
+                        <span className="text-xs text-ink-400 font-medium">instância {wa.instance}</span>
+                      </div>
+                    );
+                  })()}
+
+                  {wa.state === "open" ? (
+                    <div className="rounded-lg bg-ink-50 border border-ink-100 p-4 space-y-3">
+                      <p className="font-semibold text-sm">Enviar mensagem</p>
+                      <div className="grid gap-2">
+                        <input value={waNum} onChange={(e) => setWaNum(e.target.value)} inputMode="tel" placeholder="DDD + número — ex: 16 99999-9999" className="input" />
+                        <textarea value={waText} onChange={(e) => setWaText(e.target.value)} rows={3} maxLength={2000} placeholder="Mensagem…" className="input resize-y" />
+                        <button onClick={waSend} disabled={!waNum.trim() || !waText.trim()} className="bg-[#14171f] text-white text-sm font-medium px-5 py-2.5 rounded-lg disabled:opacity-50 w-fit">Enviar</button>
+                      </div>
+                      <p className="hint">O país (55) é adicionado automaticamente se você digitar só DDD + número.</p>
+                    </div>
+                  ) : (
+                    <div className="rounded-lg bg-ink-50 border border-ink-100 p-4 space-y-3 text-center">
+                      <p className="font-semibold text-sm">Conectar o número</p>
+                      <p className="hint">No celular: WhatsApp → <b>Aparelhos conectados</b> → <b>Conectar um aparelho</b> → escaneie o código.</p>
+                      {wa.qr ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={wa.qr.startsWith("data:") ? wa.qr : `data:image/png;base64,${wa.qr}`} alt="QR para conectar o WhatsApp" className="mx-auto w-56 h-56 rounded-lg bg-white border border-ink-200 p-2" />
+                      ) : (
+                        <p className="text-sm text-ink-500">Gerando o código… toque em Atualizar em instantes.</p>
+                      )}
+                      {wa.pairingCode && <p className="text-sm">Ou use o código de pareamento: <code className="font-mono font-semibold">{wa.pairingCode}</code></p>}
+                      <p className="hint">A tela atualiza sozinha quando conectar.</p>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          </div>
+        )}
+
         {tab === "seg" && (
           <div className="space-y-4">
             <div className="card p-5 md:p-6 space-y-4">
