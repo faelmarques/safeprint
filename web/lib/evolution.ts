@@ -61,7 +61,15 @@ export async function evoConnect(): Promise<{ base64?: string; pairingCode?: str
   const c = evoConfig();
   if (!c) return {};
   try {
-    const { data } = await evo(`/instance/connect/${c.instance}`);
+    let { ok, status, data } = await evo(`/instance/connect/${c.instance}`);
+    if (!ok && (status === 404 || status === 400)) {
+      // Instância ainda não existe — cria (já retorna o QR).
+      const created = await evo(`/instance/create`, {
+        method: "POST",
+        body: JSON.stringify({ instanceName: c.instance, integration: "WHATSAPP-BAILEYS", qrcode: true }),
+      });
+      data = created.data?.qrcode ?? created.data;
+    }
     return { base64: data?.base64 || data?.qrcode?.base64, pairingCode: data?.pairingCode || data?.code };
   } catch {
     return {};
