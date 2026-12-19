@@ -25,8 +25,13 @@ function countPdfPages(dataUrl: string): number {
 export async function POST(req: Request) {
   const rl = rateLimit(req, "jobs-post", 30, 60 * 60 * 1000);
   if (!rl.ok) return NextResponse.json({ error: `Muitos pedidos seguidos. Tente em ${rl.retryAfter}s.` }, { status: 429 });
+  // Guarda anti-DoS: rejeita corpo gigante antes de carregar na memória.
+  if (Number(req.headers.get("content-length") || 0) > 3_000_000) {
+    return NextResponse.json({ error: "Requisição grande demais." }, { status: 413 });
+  }
   await sweepExpired();
-  const body = await req.json();
+  const body = await req.json().catch(() => null);
+  if (!body || typeof body !== "object") return NextResponse.json({ error: "Requisição inválida" }, { status: 400 });
   const { printerSlug, fileName, fileType, pages, fileDataUrl, pagesPerSheet, landscape, couponCode, fileKey: rawFileKey } = body;
   const fileKey = storageEnabled() && typeof rawFileKey === "string" && rawFileKey.trim() ? rawFileKey.trim() : undefined;
   const copies = Math.min(100, Math.max(1, Number(body.copies ?? 1) || 1));

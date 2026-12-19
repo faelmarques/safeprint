@@ -1,6 +1,18 @@
 import { NextResponse } from "next/server";
 import fs from "fs";
 import path from "path";
+import { rateLimit } from "@/lib/ratelimit";
+import { timingSafeEqual } from "crypto";
+
+function secretOk(given: unknown): boolean {
+  // Em produção o RELAY_SECRET é obrigatório; sem ele, o relay fica indisponível
+  // (evita que qualquer um dispare mensagens no grupo com o segredo-padrão de dev).
+  const expected = process.env.RELAY_SECRET || (process.env.NODE_ENV !== "production" ? "safeprint-dev-relay" : null);
+  if (!expected) return false;
+  if (typeof given !== "string") return false;
+  const a = Buffer.from(given), b = Buffer.from(expected);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
 
 // Relay do notebook-vigia (armário) → grupo WhatsApp (Evolution na mesma VPS).
 // POST { secret, action: "hb" | "text", text?, metrics? }
@@ -44,9 +56,13 @@ async function sendToGroup(text: string) {
 }
 
 export async function POST(req: Request) {
+  const rl = rateLimit(req, "relay", 60, 60 * 1000);
+  if (!rl.ok) return NextResponse.json({ error: "Muitas tentativas" }, { status: 429 });
   const body = await req.json().catch(() => ({}));
-  const secret = process.env.RELAY_SECRET || "safeprint-dev-relay";
-  if (body.secret !== secret) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  if (!process.env.RELAY_SECRET && process.env.NODE_ENV === "production") {
+    return NextResponse.json({ error: "relay indisponível" }, { status: 503 });
+  }
+  if (!secretOk(body.secret)) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
 
   const HB = path.join(process.cwd(), "data", "net-heartbeat.json");
 

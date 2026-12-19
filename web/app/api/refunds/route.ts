@@ -8,7 +8,10 @@ import { encDataUrl } from "@/lib/crypto";
 export async function POST(req: Request) {
   const rl = rateLimit(req, "refunds-post", 10, 60 * 60 * 1000);
   if (!rl.ok) return NextResponse.json({ error: `Muitas solicitações. Tente em ${rl.retryAfter}s.` }, { status: 429 });
-  const { jobId, motive, description, name, whatsapp, photoDataUrl } = await req.json();
+  if (Number(req.headers.get("content-length") || 0) > 3_000_000) {
+    return NextResponse.json({ error: "Requisição grande demais." }, { status: 413 });
+  }
+  const { jobId, motive, description, name, whatsapp, photoDataUrl } = await req.json().catch(() => ({}));
   const job = await store.jobs.get(jobId);
   if (!job) return NextResponse.json({ error: "Pedido de impressão não encontrado" }, { status: 404 });
 

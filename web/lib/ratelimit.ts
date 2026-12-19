@@ -2,7 +2,14 @@
 const buckets = new Map<string, { count: number; resetAt: number }>();
 
 export function rateLimit(req: Request, key: string, limit: number, windowMs: number): { ok: boolean; retryAfter?: number } {
-  const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
+  // X-Real-IP é preenchido pelo nginx com o IP real do peer (não forjável pelo cliente).
+  // O X-Forwarded-For pode ser falsificado, então, se cair nele, usamos o ÚLTIMO item
+  // (o que o nginx anexou), nunca o primeiro (que o atacante controla).
+  const xff = req.headers.get("x-forwarded-for");
+  const ip =
+    req.headers.get("x-real-ip")?.trim() ||
+    (xff ? xff.split(",").pop()?.trim() : "") ||
+    "local";
   const k = `${key}:${ip}`;
   const now = Date.now();
   const b = buckets.get(k);
