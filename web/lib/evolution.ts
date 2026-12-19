@@ -83,6 +83,47 @@ export function normalizeBrNumber(raw: string): string {
   return d;
 }
 
+export function evoGroup(): string {
+  return evoConfig()?.group ?? "";
+}
+
+// Lista de números (só dígitos) autorizados a dar comandos que mudam estado.
+// Vazio = qualquer membro do grupo pode (grupo é privado dos operadores).
+export function evoAdmins(): string[] {
+  return (process.env.EVOLUTION_ADMINS || "")
+    .split(",").map((s) => s.replace(/\D/g, "")).filter(Boolean);
+}
+
+export function webhookToken(): string {
+  return process.env.WHATSAPP_WEBHOOK_TOKEN || process.env.RELAY_SECRET || "";
+}
+
+// Envia aviso ao grupo configurado (silencioso se não houver grupo).
+export async function notifyGroup(text: string): Promise<boolean> {
+  const g = evoGroup();
+  if (!g) return false;
+  const r = await evoSendText(g, text);
+  return r.ok;
+}
+
+// Configura (idempotente) o webhook de entrada da instância, para o grupo poder
+// mandar comandos. Chamado quando o /admin abre a aba WhatsApp.
+export async function evoSetWebhook(baseUrl: string): Promise<boolean> {
+  const c = evoConfig();
+  const tok = webhookToken();
+  if (!c || !baseUrl || !tok) return false;
+  const url = `${baseUrl.replace(/\/$/, "")}/api/whatsapp/webhook?token=${encodeURIComponent(tok)}`;
+  try {
+    const { ok } = await evo(`/webhook/set/${c.instance}`, {
+      method: "POST",
+      body: JSON.stringify({ webhook: { enabled: true, url, events: ["MESSAGES_UPSERT"], webhookByEvents: false, webhookBase64: false } }),
+    });
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
 export async function evoSendText(number: string, text: string): Promise<{ ok: boolean; status: number; error?: string }> {
   const c = evoConfig();
   if (!c) return { ok: false, status: 503, error: "Evolution não configurada" };

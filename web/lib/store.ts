@@ -542,11 +542,17 @@ export async function effectiveTiers(printerId: string, fallback: PriceTier[]): 
 }
 
 export async function notifyLowPaper(printerName: string, remaining: number) {
-  return notifyTelegram(`🧻 SafePrint: papel baixo em "${printerName}" — restam ${remaining} folhas. Recarregue!`);
+  const msg = `🧻 SafePrint: papel baixo em "${printerName}" — restam ${remaining} folhas. Recarregue!`;
+  const { notifyGroup } = await import("./evolution");
+  await notifyGroup(msg).catch(() => {});
+  return notifyTelegram(msg);
 }
 
 export async function notifyPaused(printerName: string, reason: string) {
-  return notifyTelegram(`⛔ SafePrint: "${printerName}" pausada automaticamente (${reason}). Vendas interrompidas até recarregar.`);
+  const msg = `⛔ SafePrint: "${printerName}" pausada automaticamente (${reason}). Vendas interrompidas até recarregar.`;
+  const { notifyGroup } = await import("./evolution");
+  await notifyGroup(msg).catch(() => {});
+  return notifyTelegram(msg);
 }
 
 async function notifyTelegram(msg: string) {

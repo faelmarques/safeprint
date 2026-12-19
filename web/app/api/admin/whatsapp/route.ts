@@ -1,13 +1,16 @@
 import { NextResponse } from "next/server";
 import { isAdmin } from "@/lib/store";
 import { rateLimit } from "@/lib/ratelimit";
-import { evoConfig, evoEnabled, evoState, evoConnect, evoSendText, normalizeBrNumber } from "@/lib/evolution";
+import { evoConfig, evoEnabled, evoState, evoConnect, evoSendText, evoSetWebhook, evoGroup, normalizeBrNumber } from "@/lib/evolution";
 
 // GET -> status da conexão (+ QR/pairing quando não conectado)
 export async function GET(req: Request) {
   if (!(await isAdmin(req))) return NextResponse.json({ error: "Não autorizado" }, { status: 401 });
   if (!evoEnabled()) return NextResponse.json({ enabled: false });
   const c = evoConfig()!;
+  // Garante que o webhook de entrada (comandos do grupo) está configurado.
+  const base = process.env.NEXT_PUBLIC_BASE_URL ?? "";
+  if (base) await evoSetWebhook(base).catch(() => {});
   const state = await evoState();
   let qr: string | undefined;
   let pairingCode: string | undefined;
