@@ -81,6 +81,12 @@ export default function Home() {
   const [pixCopy, setPixCopy] = useState("");
   const [pixId, setPixId] = useState("");
   const [payerEmail, setPayerEmail] = useState("");
+  const [otpRequired, setOtpRequired] = useState(false);
+  const [otpStage, setOtpStage] = useState(false);
+  const [otpCode, setOtpCode] = useState("");
+  const [otpToken, setOtpToken] = useState("");
+  const [otpMsg, setOtpMsg] = useState("");
+  const [otpBusy, setOtpBusy] = useState(false);
   const [offlineMsg, setOfflineMsg] = useState("");
   const [liveStatus, setLiveStatus] = useState("");
   const [queueAhead, setQueueAhead] = useState(0);
@@ -96,6 +102,7 @@ export default function Home() {
     setPhone(maskPhone(localStorage.getItem("sp-phone") ?? ""));
     fetch("/api/printers").then((r) => r.json()).then((d) => {
       setPrinters(d.printers ?? []);
+      setOtpRequired(!!d.otpRequired);
       setPromo(d.promo ?? null);
       setCoupons(d.coupons ?? []);
       const list: Printer[] = d.printers ?? [];
@@ -279,13 +286,42 @@ export default function Home() {
     return c.toDataURL("image/jpeg", 0.85);
   }
 
-  async function createJob() {
+  async function sendOtp(): Promise<boolean> {
+    const digits = phone.replace(/\D/g, "");
+    if (digits.length < 10 || digits.length > 11) { setErr("WhatsApp incompleto. Use DDD + número, ex: (16) 99999-9999."); return false; }
+    setOtpBusy(true); setOtpMsg(""); setErr("");
+    try {
+      const r = await fetch("/api/otp/send", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ phone: digits }) });
+      const d = await r.json();
+      if (!r.ok) { setOtpMsg(d.error ?? "Falha ao enviar o código."); return false; }
+      setOtpStage(true); setOtpMsg("Código enviado no seu WhatsApp. Chegou?"); return true;
+    } catch { setOtpMsg("Erro de conexão."); return false; }
+    finally { setOtpBusy(false); }
+  }
+
+  async function verifyOtp() {
+    const digits = phone.replace(/\D/g, "");
+    setOtpBusy(true); setOtpMsg("");
+    try {
+      const r = await fetch("/api/otp/verify", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ phone: digits, code: otpCode }) });
+      const d = await r.json();
+      if (!r.ok) { setOtpMsg(d.error ?? "Código incorreto."); return; }
+      setOtpToken(d.token); setOtpStage(false); setOtpMsg(""); setOtpCode("");
+      createJob(d.token); // número confirmado: segue direto pro pagamento
+    } catch { setOtpMsg("Erro de conexão."); }
+    finally { setOtpBusy(false); }
+  }
+
+  async function createJob(tokenArg?: string) {
     if (!printer) { setErr("Escolha a impressora"); return; }
     if (!files.length) { setErr("Envie ao menos 1 arquivo"); return; }
     for (const p of perFile) if (!p.pages.length) { setErr("Selecione ao menos 1 página (ex: todas ou 1-3,5)"); return; }
     const phoneDigits = phone.replace(/\D/g, "");
     if (!phoneDigits) { setErr("Falta o seu WhatsApp — é por ele que avisamos quando a impressão sair ou se algo der errado."); return; }
     if (phoneDigits.length < 10 || phoneDigits.length > 11) { setErr("WhatsApp incompleto. Use DDD + número, ex: (16) 99999-9999."); return; }
+    // Verificação por WhatsApp (quando ativa): manda o código e espera o cliente confirmar.
+    const otp = tokenArg || otpToken;
+    if (otpRequired && !otp) { await sendOtp(); return; }
     setLoading(true); setErr("");
     try {
       const ids: string[] = [];
@@ -319,6 +355,7 @@ export default function Home() {
           landscape: f.landscape,
           couponCode: couponApplied?.code,
           phone: phoneDigits,
+          otpToken: tokenArg || otpToken || undefined,
         };
         if (fileKey) payload.fileKey = fileKey;
         else payload.fileDataUrl = dataUrl;
@@ -774,16 +811,28 @@ export default function Home() {
 
               <div>
                 <label htmlFor="phone" className="label">Seu WhatsApp</label>
-                <input id="phone" value={phone} onChange={(e) => setPhone(maskPhone(e.target.value))} inputMode="tel" autoComplete="tel-national" placeholder="(16) 99999-9999" className="input mono mt-1.5" />
-                <p className="hint mt-1.5">Usamos só para avisar sobre este pedido e falar com você caso precise de reembolso. Sem senha e sem cadastro.</p>
+                <input id="phone" value={phone} onChange={(e) => { setPhone(maskPhone(e.target.value)); setOtpToken(""); setOtpStage(false); setOtpMsg(""); }} inputMode="tel" autoComplete="tel-national" placeholder="(16) 99999-9999" className="input mono mt-1.5" />
+                <p className="hint mt-1.5">{otpRequired ? "Enviamos um código no seu WhatsApp para confirmar o número antes do pagamento." : "Usamos só para avisar sobre este pedido e falar com você caso precise de reembolso."}</p>
               </div>
+
+              {otpStage && otpRequired && (
+                <div className="rounded-lg bg-brand-50/60 dark:bg-brand-500/10 border border-brand-200 dark:border-brand-500/20 p-4 space-y-2">
+                  <p className="text-sm font-medium">Digite o código de 4 dígitos enviado no seu WhatsApp</p>
+                  <div className="flex gap-2">
+                    <input value={otpCode} onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 4))} inputMode="numeric" autoComplete="one-time-code" placeholder="0000" className="input mono text-center tracking-[0.5em] text-lg" />
+                    <button onClick={verifyOtp} disabled={otpBusy || otpCode.length !== 4} className="bg-brand-600 text-white text-sm font-medium px-5 rounded-lg disabled:opacity-50 whitespace-nowrap">{otpBusy ? "…" : "Verificar"}</button>
+                  </div>
+                  <button onClick={sendOtp} disabled={otpBusy} className="text-xs font-medium text-brand-600 hover:underline">Reenviar código</button>
+                  {otpMsg && <p className="text-xs text-ink-600">{otpMsg}</p>}
+                </div>
+              )}
 
               <label className="flex items-start gap-2.5 cursor-pointer">
                 <input type="checkbox" checked={lgpdOk} onChange={(e) => { setLgpdOk(e.target.checked); localStorage.setItem("sp-lgpd", e.target.checked ? "1" : "0"); }} className="size-4 mt-0.5 accent-brand-600" />
                 <span className="text-xs text-ink-600">Li e aceito a <a href="/privacidade" target="_blank" rel="noopener noreferrer" className="underline text-ink-900">política de privacidade</a> sobre o tratamento dos meus arquivos e do meu WhatsApp.</span>
               </label>
-              <button disabled={loading || !lgpdOk} onClick={createJob} className="btn-brand">
-                {loading ? "Gerando pedido…" : lgpdOk ? "Continuar para o pagamento" : "Aceite a política para continuar"}
+              <button disabled={loading || otpBusy || !lgpdOk} onClick={() => createJob()} className="btn-brand">
+                {loading ? "Gerando pedido…" : otpBusy ? "Enviando código…" : !lgpdOk ? "Aceite a política para continuar" : otpRequired && !otpToken ? "Verificar WhatsApp e continuar" : "Continuar para o pagamento"}
               </button>
             </div>
           </section>

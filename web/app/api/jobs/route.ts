@@ -6,6 +6,8 @@ import { rateLimit } from "@/lib/ratelimit";
 import { checkDataUrl } from "@/lib/filefilter";
 import { encDataUrl } from "@/lib/crypto";
 import { storageEnabled } from "@/lib/storage";
+import { otpEnabled, checkToken } from "@/lib/otp";
+import { evoEnabled, normalizeBrNumber } from "@/lib/evolution";
 
 // Conta páginas do PDF via /Count (mesma heurística do front). 0 = indeterminado.
 function countPdfPages(dataUrl: string): number {
@@ -43,6 +45,12 @@ export async function POST(req: Request) {
   const phoneDigits = String(body.phone ?? "").replace(/\D/g, "");
   if (phoneDigits.length < 10 || phoneDigits.length > 11) {
     return NextResponse.json({ error: "Informe um WhatsApp válido com DDD" }, { status: 400 });
+  }
+  // Verificação OTP do WhatsApp (quando ativa): exige número confirmado antes de criar o pedido.
+  if (otpEnabled() && evoEnabled()) {
+    if (!checkToken(normalizeBrNumber(phoneDigits), String(body.otpToken ?? ""))) {
+      return NextResponse.json({ error: "Confirme o código do WhatsApp antes de continuar." }, { status: 403 });
+    }
   }
   if (!pages?.length) return NextResponse.json({ error: "Selecione ao menos 1 página" }, { status: 400 });
   if (pages.length > 100) return NextResponse.json({ error: "Máximo 100 páginas por arquivo" }, { status: 400 });
