@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { store, listPrinters } from "@/lib/store";
-import { evoGroup, evoAdmins, webhookToken, notifyGroup } from "@/lib/evolution";
+import { evoGroup, evoAdmins, webhookToken, notifyGroup, evoLeaveGroup } from "@/lib/evolution";
 
 export async function GET() {
   return NextResponse.json({ ok: true });
@@ -14,14 +14,28 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: true }); // responde 200 p/ a Evolution não ficar re-tentando
   }
   const body = await req.json().catch(() => ({} as any));
-  if (body?.event !== "messages.upsert") return NextResponse.json({ ok: true });
-
+  const event = String(body?.event ?? "").toLowerCase();
   const d = Array.isArray(body.data) ? body.data[0] : body.data;
+  const group = evoGroup();
+
+  // Eventos de grupo (entrou/mudou): se não for o grupo autorizado, o bot sai na hora.
+  if (event.includes("group")) {
+    const jid: string = d?.id || d?.groupJid || d?.key?.remoteJid || "";
+    if (jid.endsWith("@g.us") && group && jid !== group) await evoLeaveGroup(jid);
+    return NextResponse.json({ ok: true });
+  }
+
+  if (event !== "messages.upsert") return NextResponse.json({ ok: true });
+
   const key = d?.key ?? {};
   if (key.fromMe) return NextResponse.json({ ok: true });
   const remoteJid: string = key.remoteJid ?? "";
-  const group = evoGroup();
-  if (!group || remoteJid !== group) return NextResponse.json({ ok: true }); // só o grupo dos operadores
+  // Mensagem em grupo não autorizado -> sai do grupo e ignora.
+  if (remoteJid.endsWith("@g.us") && group && remoteJid !== group) {
+    await evoLeaveGroup(remoteJid);
+    return NextResponse.json({ ok: true });
+  }
+  if (!group || remoteJid !== group) return NextResponse.json({ ok: true }); // DM ou sem grupo: ignora
 
   const text: string = (d?.message?.conversation || d?.message?.extendedTextMessage?.text || "").trim();
   if (!text) return NextResponse.json({ ok: true });

@@ -98,6 +98,40 @@ export function webhookToken(): string {
   return process.env.WHATSAPP_WEBHOOK_TOKEN || process.env.RELAY_SECRET || "";
 }
 
+export async function evoListGroups(): Promise<{ id: string; subject: string }[]> {
+  const c = evoConfig();
+  if (!c) return [];
+  try {
+    const { data } = await evo(`/group/fetchAllGroups/${c.instance}?getParticipants=false`);
+    const arr = Array.isArray(data) ? data : (data?.groups ?? []);
+    return arr.map((g: any) => ({ id: g?.id ?? "", subject: g?.subject ?? "" })).filter((g: any) => g.id);
+  } catch {
+    return [];
+  }
+}
+
+export async function evoLeaveGroup(groupJid: string): Promise<boolean> {
+  const c = evoConfig();
+  if (!c || !groupJid) return false;
+  try {
+    const { ok } = await evo(`/group/leaveGroup/${c.instance}?groupJid=${encodeURIComponent(groupJid)}`, { method: "DELETE" });
+    return ok;
+  } catch {
+    return false;
+  }
+}
+
+// Sai de todos os grupos, menos o configurado. Retorna os que deixou.
+export async function evoLeaveOtherGroups(): Promise<{ left: string[]; kept: string }> {
+  const keep = evoGroup();
+  const left: string[] = [];
+  for (const g of await evoListGroups()) {
+    if (keep && g.id === keep) continue;
+    if (await evoLeaveGroup(g.id)) left.push(g.subject || g.id);
+  }
+  return { left, kept: keep };
+}
+
 // Envia aviso ao grupo configurado (silencioso se não houver grupo).
 export async function notifyGroup(text: string): Promise<boolean> {
   const g = evoGroup();
@@ -116,7 +150,7 @@ export async function evoSetWebhook(baseUrl: string): Promise<boolean> {
   try {
     const { ok } = await evo(`/webhook/set/${c.instance}`, {
       method: "POST",
-      body: JSON.stringify({ webhook: { enabled: true, url, events: ["MESSAGES_UPSERT"], webhookByEvents: false, webhookBase64: false } }),
+      body: JSON.stringify({ webhook: { enabled: true, url, events: ["MESSAGES_UPSERT", "GROUPS_UPSERT", "GROUP_PARTICIPANTS_UPDATE"], webhookByEvents: false, webhookBase64: false } }),
     });
     return ok;
   } catch {

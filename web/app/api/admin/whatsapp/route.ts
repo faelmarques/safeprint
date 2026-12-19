@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { isAdmin } from "@/lib/store";
 import { rateLimit } from "@/lib/ratelimit";
-import { evoConfig, evoEnabled, evoState, evoConnect, evoSendText, evoSetWebhook, evoGroup, normalizeBrNumber } from "@/lib/evolution";
+import { evoConfig, evoEnabled, evoState, evoConnect, evoSendText, evoSetWebhook, evoGroup, evoLeaveOtherGroups, normalizeBrNumber } from "@/lib/evolution";
 
 // GET -> status da conexão (+ QR/pairing quando não conectado)
 export async function GET(req: Request) {
@@ -38,6 +38,12 @@ export async function POST(req: Request) {
     const r = await evoSendText(number, text);
     if (!r.ok) return NextResponse.json({ error: r.error ?? "Falha ao enviar" }, { status: r.status });
     return NextResponse.json({ ok: true });
+  }
+
+  if (body.action === "leave-others") {
+    if (!evoGroup()) return NextResponse.json({ error: "Defina o EVOLUTION_GROUP_ID antes (senão o bot sairia de todos)." }, { status: 400 });
+    const res = await evoLeaveOtherGroups();
+    return NextResponse.json({ ok: true, ...res });
   }
 
   return NextResponse.json({ error: "ação inválida" }, { status: 400 });

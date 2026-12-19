@@ -329,6 +329,19 @@ export default function Admin() {
     setWaMsg("Mensagem enviada ✓"); setWaText("");
   }
 
+  async function waLeaveOthers() {
+    if (!confirm("Sair de todos os grupos, menos o configurado?")) return;
+    setWaMsg("Saindo dos outros grupos…");
+    const r = await fetch("/api/admin/whatsapp", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-admin-key": key },
+      body: JSON.stringify({ action: "leave-others" }),
+    });
+    const d = await r.json();
+    if (!r.ok) { setWaMsg(d.error ?? "Falha"); return; }
+    setWaMsg(d.left?.length ? `Saiu de ${d.left.length} grupo(s): ${d.left.join(", ")}` : "Nenhum outro grupo — já está só no configurado.");
+  }
+
   const orders = useMemo(() => {
     const out: any[] = [];
     for (const p of data?.printers ?? []) {
@@ -876,6 +889,14 @@ export default function Admin() {
                       )}
                       {wa.pairingCode && <p className="text-sm">Ou use o código de pareamento: <code className="font-mono font-semibold">{wa.pairingCode}</code></p>}
                       <p className="hint">A tela atualiza sozinha quando conectar.</p>
+                    </div>
+                  )}
+
+                  {wa.state === "open" && (
+                    <div className="rounded-lg bg-ink-50 border border-ink-100 p-4 space-y-2">
+                      <p className="font-semibold text-sm">Grupos</p>
+                      <p className="hint">O bot sai sozinho de qualquer grupo que não seja o configurado (e ao ser adicionado em outro). Use abaixo para limpar os grupos atuais de uma vez.</p>
+                      <button onClick={waLeaveOthers} className="text-xs font-medium border border-red-300 text-red-500 rounded-xl px-3 py-2">Sair dos outros grupos agora</button>
                     </div>
                   )}
                 </>
